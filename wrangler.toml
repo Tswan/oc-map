@@ -1,6 +1,13 @@
-# Cloudflare Pages settings. The dashboard's Git integration reads this file.
+# Cloudflare Workers settings (the dashboard's Git integration runs `npx wrangler deploy`, which reads this).
 # The API key is NOT here: set OC_TRANSPO_KEY as a secret in the dashboard
-# (Settings → Variables and Secrets), or in .dev.vars for local testing.
+# (Worker → Settings → Variables and Secrets), or in .dev.vars for local testing.
+# `name` must match the Worker's name in the dashboard.
 name = "oc-map"
+main = "worker/index.ts"
 compatibility_date = "2026-12-01"
-pages_build_output_dir = "dist"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+# Only API calls run the Worker; everything else is served as a static file.
+run_worker_first = ["/api/*"]

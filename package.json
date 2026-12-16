@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "gtfs": "node scripts/build-gtfs.mjs",
     "build:site": "npm run gtfs && npm run build",
-    "preview:cf": "npm run build && wrangler pages dev"
+    "preview:cf": "npm run build && wrangler dev"
   },
   "dependencies": {
     "csv-parse": "^7.0.3",

@@ -1,17 +1,17 @@
-// Cloudflare Pages function: GET /api/vehicles
-// Holds the OC Transpo key (a secret set in the Cloudflare dashboard, never sent to the browser)
-// and adds the CORS-free, cached access the map needs. Same logic as the Vite dev proxy.
-import { CACHE_MS, createFeed } from '../../server/feed';
-import type { TripVariants } from '../../server/triplookup';
+// Cloudflare Worker for the hosted site.
+// Static files (the map, data) are served straight from ./dist by Cloudflare; only /api/* reaches
+// this code (see run_worker_first in wrangler.toml). /api/vehicles holds the OC Transpo key (a
+// secret set in the Cloudflare dashboard, never sent to the browser) and relays the live feed with
+// a 15 s cache. Same logic as the Vite dev proxy (server/feed.ts).
+import { CACHE_MS, createFeed } from '../server/feed';
+import type { TripVariants } from '../server/triplookup';
 
 interface Env {
   OC_TRANSPO_KEY?: string;
-  /** Cloudflare's binding to this site's own static files. */
+  /** Cloudflare's binding to this site's own static files (wrangler.toml [assets]). */
   ASSETS: { fetch(input: Request | string | URL): Promise<Response> };
 }
-interface Context {
-  request: Request;
-  env: Env;
+interface ExecutionContext {
   waitUntil(p: Promise<unknown>): void;
 }
 
@@ -26,13 +26,22 @@ const json = (body: unknown, status = 200, maxAge = 0) =>
     },
   });
 
-export async function onRequestGet({ request, env, waitUntil }: Context): Promise<Response> {
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/vehicles' && request.method === 'GET') return vehicles(request, env, ctx);
+    if (url.pathname.startsWith('/api/')) return json({ error: 'Not found' }, 404);
+    return env.ASSETS.fetch(request);
+  },
+};
+
+async function vehicles(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   if (!env.OC_TRANSPO_KEY) return json({ error: 'OC_TRANSPO_KEY is not set for this deployment' }, 500);
 
   // Share one upstream request across this data centre, not just this instance (best effort:
-  // the Cache API may be unavailable, in which case each instance still caches for 15 s).
+  // the Cache API is a no-op on *.workers.dev, where each instance still caches for 15 s).
   const edge: Cache | undefined = (globalThis as any).caches?.default;
-  const cacheKey = new Request(new URL('/api/vehicles#edge-cache', request.url).toString());
+  const cacheKey = new Request(new URL('/api/vehicles', request.url).toString());
   const hit = await edge?.match(cacheKey).catch(() => undefined);
   if (hit) return hit;
 
@@ -43,7 +52,7 @@ export async function onRequestGet({ request, env, waitUntil }: Context): Promis
   try {
     const data = await getVehicles(env.OC_TRANSPO_KEY);
     const res = json(data, 200, Math.floor(CACHE_MS / 1000));
-    if (edge) waitUntil(edge.put(cacheKey, res.clone()).catch(() => {}));
+    if (edge) ctx.waitUntil(edge.put(cacheKey, res.clone()).catch(() => {}));
     return res;
   } catch (err) {
     return json({ error: String(err) }, 502);
