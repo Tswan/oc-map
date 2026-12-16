@@ -1,0 +1,16 @@
+# Secrets: the OC Transpo API key lives here, never in git
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules
+dist
+
+# Downloaded and generated GTFS data (rebuilt by `npm run gtfs`)
+.cache
+public/data
+
+# Local machine files
+.DS_Store
+.claude/settings.local.json
