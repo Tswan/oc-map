@@ -34,7 +34,21 @@ export interface TripIndexSource {
   variants(): Promise<TripVariants>;
 }
 
-export function createFeed(source: TripIndexSource) {
+/** Each vehicle's last fix and the one before it, so a new page can animate straight away. */
+type Fix = { lat: number; lon: number; ts: number; trip: string };
+export type History = Map<string, { last: Fix; prev?: Fix }>;
+
+/**
+ * Optional shared storage for that history. Serverless hosts (Cloudflare) run many short-lived
+ * instances; without this, a fresh instance knows no previous fixes and buses sit still on load
+ * until the next feed update, one to two minutes later.
+ */
+export interface HistoryStore {
+  load(): Promise<Record<string, [Fix, Fix?]> | null>;
+  save(h: Record<string, [Fix, Fix?]>): Promise<void>;
+}
+
+export function createFeed(source: TripIndexSource, store?: HistoryStore) {
   let lookup: Promise<TripLookup | null> | null = null;
   const getLookup = () =>
     (lookup ??= Promise.all([source.bin(), source.variants()])
@@ -46,8 +60,8 @@ export function createFeed(source: TripIndexSource) {
       }));
 
   let cache: { at: number; data: Snapshot } | null = null;
-  // Last two distinct fixes per vehicle, kept across polls (for as long as this instance lives).
-  const history = new Map<string, { last: Vehicle; prev?: Vehicle['prev'] }>();
+  // Last two distinct fixes per vehicle, kept across polls (and shared via `store` if given).
+  const history: History = new Map();
   let inflight: Promise<Snapshot> | null = null;
 
   return async function getVehicles(key: string): Promise<Snapshot> {
@@ -79,12 +93,28 @@ export function createFeed(source: TripIndexSource) {
             ts: v.Timestamp,
           });
         }
+        if (store) {
+          // Merge what other instances saw, keeping whichever is newer per vehicle.
+          const saved = await store.load().catch(() => null);
+          for (const [id, [last, prev]] of Object.entries(saved ?? {})) {
+            const mine = history.get(id);
+            if (!mine || last.ts > mine.last.ts) history.set(id, { last, prev: prev ?? (mine && mine.last.ts < last.ts ? mine.last : undefined) });
+            else if (last.ts === mine.last.ts && !mine.prev && prev) mine.prev = prev;
+          }
+        }
         for (const v of vehicles) {
           const h = history.get(v.id);
-          if (h && h.last.ts !== v.ts) h.prev = { lat: h.last.lat, lon: h.last.lon, ts: h.last.ts, trip: h.last.trip };
-          const prev = h?.prev;
-          history.set(v.id, { last: v, prev });
-          if (prev && prev.trip === v.trip) v.prev = prev;
+          const fix = { lat: v.lat, lon: v.lon, ts: v.ts, trip: v.trip };
+          let prev = h?.prev;
+          if (h && v.ts > h.last.ts) prev = h.last; // a newer fix: the old "last" becomes "prev"
+          else if (h && v.ts < h.last.ts) continue; // an older copy of the feed; keep what we know
+          history.set(v.id, { last: fix, prev });
+          if (prev && prev.trip === v.trip && prev.ts < v.ts) v.prev = prev;
+        }
+        if (store) {
+          const out: Record<string, [Fix, Fix?]> = {};
+          for (const [id, h] of history) if (Date.now() / 1000 - h.last.ts < 900) out[id] = h.prev ? [h.last, h.prev] : [h.last];
+          await store.save(out).catch(() => {});
         }
         const data = { feedTs: raw.Header?.Timestamp ?? 0, fetchedAt: Date.now(), vehicles };
         cache = { at: Date.now(), data };

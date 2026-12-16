@@ -138,6 +138,13 @@ export class Bus {
   update(fix: Fix) {
     const repeat = this.hist.length > 0 && fix.ts === this.fix.ts && fix.shape === this.shapeId;
     this.fix = fix;
+    // We only had one fix, and a later response knows the one before it: add it, so the bus
+    // starts moving now rather than at the next feed update.
+    if (this.shape && fix.prev && this.hist.length === 1 && fix.prev.ts < this.hist[0].ts) {
+      const first = this.hist[0];
+      const { d, off } = this.shape.project([fix.prev.lon, fix.prev.lat], first.d);
+      if (off <= OFF_ROUTE_M && d <= first.d && first.d - d < 3000) this.hist.unshift({ ts: fix.prev.ts, d });
+    }
     if (repeat) return;
     if (!fix.shape) return this.detach();
     if (fix.shape !== this.shapeId) {

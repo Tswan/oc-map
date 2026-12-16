@@ -300,6 +300,8 @@ async function poll() {
     const res = await fetch('/api/vehicles');
     if (!res.ok) throw new Error(`${res.status}`);
     const snap: Snapshot = await res.json();
+    // Several server instances answer polls; one may be a little behind. Never step back in time.
+    if (lastFeedTs && snap.feedTs && snap.feedTs < lastFeedTs) return;
     const seen = new Set<string>();
     for (const v of snap.vehicles) {
       seen.add(v.id);
