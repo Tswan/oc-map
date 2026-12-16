@@ -6,6 +6,7 @@ import './styles.css';
 import { buildStyle, PLATES, type PlateName } from './plate';
 import { Bus } from './motion';
 import { bus3d, busIcon } from './busart';
+import * as analytics from './analytics';
 import { metresPerPixel, Timetable, train3d, trainLine, type Train } from './rail';
 import { providePatterns, setupContours } from './engrave';
 import { addLettering } from './lettering';
@@ -16,6 +17,7 @@ import { Camera, framed, HOME, type Tracked } from './camera';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 
 maplibregl.setWorkerUrl(workerUrl);
+analytics.pageViewed();
 const CONTOURS = setupContours(maplibregl);
 const style = (name: PlateName) => buildStyle(PLATES[name], name, CONTOURS);
 
@@ -56,7 +58,7 @@ const map = new maplibregl.Map({
     compact: true,
     // Required by the City of Ottawa Open Data Terms of Use; the feed itself comes with no warranty.
     customAttribution:
-      'Transit data: contains information licensed under the <a href="https://ottawa.ca/en/city-hall/get-know-your-city/open-data" target="_blank" rel="noopener">Open Government Licence – City of Ottawa</a>. Positions may be delayed or incomplete.',
+      'Transit data: contains information licensed under the <a href="https://ottawa.ca/en/city-hall/get-know-your-city/open-data" target="_blank" rel="noopener">Open Government Licence – City of Ottawa</a>. Positions may be delayed or incomplete. Anonymous usage statistics (Mixpanel; no IP addresses; off when your browser asks not to be tracked).',
   },
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
@@ -363,8 +365,9 @@ camera.onChange = (caption, kind) => {
 btnTour.addEventListener('click', () => camera.toggleTour());
 document.getElementById('overview')!.addEventListener('click', () => camera.overview());
 btnStop.addEventListener('click', () => camera.stop());
-// ?still: a clean, motionless frame for making the link-preview image (public/og.png); no intro
-// flight and no buttons. See scripts/og-image.sh.
+map.once('load', () => analytics.mapLoaded(map, `maplibre-gl ${maplibregl.getVersion()}`));
+// ?still: a clean, motionless frame for making the link-preview image (public/og.jpg); no intro
+// flight and no buttons. See scripts/og-image.mjs.
 const STILL = new URLSearchParams(location.search).has('still');
 if (STILL) document.body.classList.add('still');
 else map.once('load', () => camera.intro());
@@ -406,14 +409,28 @@ function card(f: maplibregl.MapGeoJSONFeature): { id: string; pos: [number, numb
   }
   return { id, pos: (f.geometry as GeoJSON.Point).coordinates as [number, number], html: busCard(f.properties) };
 }
-function showCard(f: maplibregl.MapGeoJSONFeature) {
+/** What analytics needs to know about a bus or train feature. */
+function selected(f: maplibregl.MapGeoJSONFeature): analytics.Selected | null {
+  const id = String(f.properties?.id);
+  if (f.layer.id === 'train-casing') {
+    const t = trainInfo.get(id);
+    return t ? { kind: 'o-train', route: t.route, headsign: t.headsign, vehicle: id } : null;
+  }
+  const v = info.get(id);
+  return { kind: 'bus', route: String(v?.route ?? f.properties?.route ?? ''), headsign: v?.headsign ?? '', vehicle: id };
+}
+
+function showCard(f: maplibregl.MapGeoJSONFeature, method: 'selection' | 'hover') {
   const c = card(f);
   if (!c) return;
+  const s = selected(f);
+  if (s) analytics.detailsOpened(s, method);
   popup
     .setLngLat(c.pos)
     .setHTML(c.html + (TOUCH ? `<button class="follow" type="button">Follow</button>` : `<div class="hint">Click to follow</div>`))
     .addTo(map);
   popup.getElement()?.querySelector('button.follow')?.addEventListener('click', () => {
+    analytics.detailsClosed('follow');
     popup.remove();
     camera.follow(c.id);
   });
@@ -430,10 +447,15 @@ map.on('click', (e) => {
     { layers: VEHICLE_LAYERS.filter((l) => map.getLayer(l)) },
   );
   if (!hits.length) {
-    if (TOUCH) popup.remove();
+    if (TOUCH && popup.isOpen()) {
+      analytics.detailsClosed('click outside');
+      popup.remove();
+    }
     return;
   }
-  if (TOUCH) showCard(hits[0]);
+  const s = selected(hits[0]);
+  if (s) analytics.routeSelected(map, s, TOUCH ? 'tap' : 'click');
+  if (TOUCH) showCard(hits[0], 'selection');
   else camera.follow(String(hits[0].properties?.id));
 });
 if (!TOUCH) {
@@ -442,10 +464,11 @@ if (!TOUCH) {
       const f = e.features?.[0];
       if (!f) return;
       map.getCanvas().style.cursor = 'pointer';
-      showCard(f);
+      showCard(f, 'hover');
     });
     map.on('mouseleave', layer, () => {
       map.getCanvas().style.cursor = '';
+      analytics.detailsClosed('mouse left');
       popup.remove();
     });
   }

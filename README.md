@@ -31,6 +31,12 @@ To test the production setup locally, put `OC_TRANSPO_KEY=…` in `.dev.vars` (g
 
 `index.html` has the page title, description and Open Graph / Twitter tags; the preview image is `public/og.jpg` (1200×630). To remake it after the map's look changes, run `npm run dev`, then `node scripts/og-image.mjs` (uses Google Chrome headless and macOS `sips`). It captures `/?still`, the map without buttons. If the site moves to another address, update the URLs in those tags.
 
+## Analytics
+
+`src/analytics.ts` sends anonymous usage events to Mixpanel: page_viewed, map_loaded, first_map_interaction, map_panned, map_zoomed, route_selected (a bus or train clicked or tapped), details_panel_viewed and details_closed_or_dismissed (its card), and session_engaged (sent once when the page is hidden, if the visit passed the "starter" bar). There are no stops on the map, so stop_selected is never sent.
+
+Privacy, in line with the City's API terms (no personal identification): no IP addresses, no user profiles, no autocapture or session recording, and nothing at all when the browser sends Do Not Track or Global Privacy Control. Nothing is sent from localhost unless the URL has `?analytics`, which also logs each event to the console. The Mixpanel project token in the file is public by design (it can only send events).
+
 ## Layout
 
 - `scripts/build-gtfs.mjs`: static GTFS → route lines (one per route and direction), one file per route shape (`public/data/shapes/`) and a trip lookup
