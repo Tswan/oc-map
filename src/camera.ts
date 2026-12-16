@@ -17,6 +17,15 @@ interface Shot {
 }
 
 /** Looking north over the city, the river and the Gatineau Hills on the horizon. */
+/**
+ * Shots are framed for a desktop window. A phone is about a third as wide, so pull back a little
+ * (up to 0.8 zoom levels) to keep roughly the same scene in view.
+ */
+export function framed<T extends { zoom: number }>(shot: T): T {
+  const w = Math.min(window.innerWidth, window.innerHeight * 1.3);
+  return { ...shot, zoom: shot.zoom + Math.max(-0.8, Math.min(0, Math.log2(w / 1000) * 0.8)) };
+}
+
 export const HOME: Shot = { label: 'The capital', center: [-75.695, 45.402], zoom: 12.6, pitch: 62, bearing: -20 };
 
 const TOUR: Shot[] = [
@@ -68,19 +77,19 @@ export class Camera {
 
   /** Opening shot: straight down from high above, then a slow sweep into the 3D view. */
   intro() {
-    this.map.jumpTo({ center: [-75.72, 45.43], zoom: 10.2, pitch: 0, bearing: 0 });
+    this.map.jumpTo(framed({ center: [-75.72, 45.43] as LngLatLike, zoom: 10.2, pitch: 0, bearing: 0 }));
     // Wait for the first tiles (not 'idle': live buses repaint every frame, so it never fires).
     const start = performance.now();
     const go = () => {
       if (!this.map.areTilesLoaded() && performance.now() - start < 6000) return void setTimeout(go, 250);
-      if (this.mode.kind === 'free' && !this.userMoved) this.map.flyTo({ ...HOME, duration: 7000, curve: 1.2, essential: true });
+      if (this.mode.kind === 'free' && !this.userMoved) this.map.flyTo({ ...framed(HOME), duration: 7000, curve: 1.2, essential: true });
     };
     go();
   }
 
   overview() {
     this.stop();
-    this.map.flyTo({ ...HOME, duration: 3500, essential: true });
+    this.map.flyTo({ ...framed(HOME), duration: 3500, essential: true });
   }
 
   toggleTour() {
@@ -94,7 +103,7 @@ export class Camera {
     if (this.mode.kind !== 'tour') return;
     const shot = TOUR[this.mode.i % TOUR.length];
     this.onChange(shot.label, 'tour');
-    this.map.flyTo({ ...shot, duration: 9000, curve: 1.3, essential: true });
+    this.map.flyTo({ ...framed(shot), duration: 9000, curve: 1.3, essential: true });
     this.map.once('moveend', () => {
       if (this.mode.kind !== 'tour') return;
       // Hold the shot with a slow orbit, then move on.

@@ -10,7 +10,7 @@ import { metresPerPixel, Timetable, train3d, trainLine, type Train } from './rai
 import { providePatterns, setupContours } from './engrave';
 import { addLettering } from './lettering';
 import { hideReplacedBuildings, ParliamentLayer } from './parliament';
-import { Camera, HOME, type Tracked } from './camera';
+import { Camera, framed, HOME, type Tracked } from './camera';
 // Load MapLibre's worker through Vite's worker pipeline; served raw, Vite injects its HMR client,
 // which crashes inside a worker.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -46,7 +46,9 @@ const map = new maplibregl.Map({
   container: 'map',
   style: style(plateName),
   center: HOME.center,
-  zoom: HOME.zoom,
+  zoom: framed(HOME).zoom,
+  // Phones have very dense screens; rendering at up to 2× (1.5× on touch devices) keeps 3D smooth.
+  pixelRatio: Math.min(window.devicePixelRatio, matchMedia('(hover: none)').matches ? 1.5 : 2),
   pitch: HOME.pitch,
   bearing: HOME.bearing,
   maxPitch: 80,
@@ -359,59 +361,112 @@ camera.onChange = (caption, kind) => {
 btnTour.addEventListener('click', () => camera.toggleTour());
 document.getElementById('overview')!.addEventListener('click', () => camera.overview());
 btnStop.addEventListener('click', () => camera.stop());
-for (const layer of ['bus', 'train-casing']) {
-  map.on('click', layer, (e: MapLayerMouseEvent) => {
-    const id = e.features?.[0]?.properties?.id;
-    if (id) camera.follow(String(id));
-  });
-}
 map.once('load', () => camera.intro());
 
-// ---- Hover card ----
-const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'bus-card', offset: 14 });
-map.on('mousemove', 'bus', (e: MapLayerMouseEvent) => {
-  const f = e.features?.[0];
-  if (!f) return;
-  map.getCanvas().style.cursor = 'pointer';
-  const p = f.properties as any;
+// ---- Vehicle cards ----
+// Mouse: hover shows the card, click follows. Touch (no hover): tap shows the card, with a Follow
+// button; tapping empty map closes it. Taps get a generous hit area, since vehicles are small.
+const TOUCH = matchMedia('(hover: none)').matches;
+// MapLibre opens the credits on load; on a phone they'd cover the camera buttons, so start closed
+// (the ⓘ button opens them).
+if (window.innerWidth <= 640)
+  map.once('load', () => {
+    const el = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+    el?.classList.remove('maplibregl-compact-show');
+    el?.removeAttribute('open');
+  });
+const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'bus-card', offset: 14, maxWidth: '260px' });
+
+function busCard(p: any) {
   const age = Math.round(Date.now() / 1000 - p.ts);
-  popup
-    .setLngLat((f.geometry as GeoJSON.Point).coordinates as [number, number])
-    .setHTML(
-      `<div class="route">${p.route}</div><div class="head">${p.headsign || '—'}</div>` +
-        `<div class="meta">Vehicle ${p.id} · ${p.snapped ? `~${p.kmh} km/h` : 'off route'} · fix ${age}s old</div>` +
-        `<div class="hint">Click to follow</div>`,
-    )
-    .addTo(map);
-});
-map.on('mousemove', 'train-casing', (e: MapLayerMouseEvent) => {
-  const t = trainInfo.get(String(e.features?.[0]?.properties?.id));
-  if (!t) return;
-  map.getCanvas().style.cursor = 'pointer';
+  return (
+    `<div class="route">${p.route}</div><div class="head">${p.headsign || '—'}</div>` +
+    `<div class="meta">Vehicle ${p.id} · ${p.snapped ? `~${p.kmh} km/h` : 'off route'} · fix ${age}s old</div>`
+  );
+}
+function trainCard(t: Train) {
   const when = t.secs < 1 ? `at ${t.next}` : `${t.next} in ${t.secs < 60 ? `${Math.round(t.secs)} s` : `${Math.round(t.secs / 60)} min`}`;
+  return (
+    `<div class="route" style="color:${t.color}">Line ${t.route}</div><div class="head">${t.headsign}</div>` +
+    `<div class="meta">${when} · scheduled position, not live</div>`
+  );
+}
+/** The card for a bus or train feature, or null if it's gone. */
+function card(f: maplibregl.MapGeoJSONFeature): { id: string; pos: [number, number]; html: string } | null {
+  const id = String(f.properties?.id);
+  if (f.layer.id === 'train-casing') {
+    const t = trainInfo.get(id);
+    return t ? { id, pos: t.pos, html: trainCard(t) } : null;
+  }
+  return { id, pos: (f.geometry as GeoJSON.Point).coordinates as [number, number], html: busCard(f.properties) };
+}
+function showCard(f: maplibregl.MapGeoJSONFeature) {
+  const c = card(f);
+  if (!c) return;
   popup
-    .setLngLat(t.pos)
-    .setHTML(
-      `<div class="route" style="color:${t.color}">Line ${t.route}</div><div class="head">${t.headsign}</div>` +
-        `<div class="meta">${when} · scheduled position, not live</div>` +
-        `<div class="hint">Click to follow</div>`,
-    )
+    .setLngLat(c.pos)
+    .setHTML(c.html + (TOUCH ? `<button class="follow" type="button">Follow</button>` : `<div class="hint">Click to follow</div>`))
     .addTo(map);
+  popup.getElement()?.querySelector('button.follow')?.addEventListener('click', () => {
+    popup.remove();
+    camera.follow(c.id);
+  });
+}
+
+const VEHICLE_LAYERS = ['bus', 'train-casing'];
+map.on('click', (e) => {
+  const r = TOUCH ? 18 : 3;
+  const hits = map.queryRenderedFeatures(
+    [
+      [e.point.x - r, e.point.y - r],
+      [e.point.x + r, e.point.y + r],
+    ],
+    { layers: VEHICLE_LAYERS.filter((l) => map.getLayer(l)) },
+  );
+  if (!hits.length) {
+    if (TOUCH) popup.remove();
+    return;
+  }
+  if (TOUCH) showCard(hits[0]);
+  else camera.follow(String(hits[0].properties?.id));
 });
-map.on('mouseleave', 'train-casing', () => {
-  map.getCanvas().style.cursor = '';
-  popup.remove();
-});
-map.on('mouseleave', 'bus', () => {
-  map.getCanvas().style.cursor = '';
-  popup.remove();
+if (!TOUCH) {
+  for (const layer of VEHICLE_LAYERS) {
+    map.on('mousemove', layer, (e: MapLayerMouseEvent) => {
+      const f = e.features?.[0];
+      if (!f) return;
+      map.getCanvas().style.cursor = 'pointer';
+      showCard(f);
+    });
+    map.on('mouseleave', layer, () => {
+      map.getCanvas().style.cursor = '';
+      popup.remove();
+    });
+  }
+}
+
+// ---- Panel folding (phones): the ▴ button hides the stats to free up the map; remembered. ----
+const cartouche = document.querySelector('.cartouche') as HTMLElement;
+const fold = document.getElementById('fold') as HTMLButtonElement;
+function setFolded(folded: boolean) {
+  cartouche.classList.toggle('folded', folded);
+  fold.textContent = folded ? '▾' : '▴';
+  fold.setAttribute('aria-expanded', String(!folded));
+  fold.setAttribute('aria-label', folded ? 'Show details' : 'Hide details');
+}
+setFolded(localStorage.getItem('oc-map:folded') === '1');
+fold.addEventListener('click', () => {
+  const folded = !cartouche.classList.contains('folded');
+  localStorage.setItem('oc-map:folded', folded ? '1' : '0');
+  setFolded(folded);
 });
 
 // ---- Plate toggle ----
 const btn = document.getElementById('plate') as HTMLButtonElement;
 function syncPlate() {
   document.body.dataset.plate = plateName;
-  btn.textContent = plateName === 'day' ? 'Night plate' : 'Day plate';
+  // "plate" is dropped on phones to keep the button small (see styles.css).
+  btn.innerHTML = `${plateName === 'day' ? 'Night' : 'Day'}<span class="long"> plate</span>`;
 }
 btn.addEventListener('click', () => {
   plateName = plateName === 'day' ? 'night' : 'day';

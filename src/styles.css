@@ -163,3 +163,69 @@ body[data-plate='night'] .lettering.landmark { color: var(--gilt); }
 
 /* Expanded credits stay to the right of the centred camera buttons instead of running under them. */
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show { box-sizing: border-box; max-width: calc(50vw - 160px); }
+
+/* ---- Phones and small windows ---- */
+.fold { display: none; }
+.bus-card button.follow {
+  margin-top: 6px;
+  font: italic 500 15px 'Cormorant Garamond', Georgia, serif;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--gilt);
+  padding: 4px 16px;
+}
+@media (max-width: 640px) {
+  /* The panel becomes a compact strip across the top. */
+  .cartouche {
+    top: calc(8px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    width: auto;
+    padding: 7px 12px 6px;
+    outline-offset: 2px;
+  }
+  .cartouche .rule, .cartouche .sub { display: none; }
+  .cartouche .kicker { margin: 0; font-size: 10px; letter-spacing: 0.3em; }
+  .cartouche h1 { font-size: 21px; letter-spacing: 0.06em; line-height: 1.1; }
+  .stats { margin: 6px 0 2px; }
+  .stats dt { font-size: 9px; letter-spacing: 0.15em; }
+  .stats dd { font-size: 14px; }
+  #updated { font-size: 12px; }
+  .rail-note { margin: 0 0 2px; font-size: 12px; }
+  .unofficial { margin: 2px 0 0; font-size: 9.5px; }
+  .cartouche.folded .details { display: none; }
+  /* Plate switch and fold button sit in the top corners, beside the title. */
+  #plate { position: absolute; top: 9px; left: 10px; padding: 2px 8px; font-size: 13px; }
+  #plate .long { display: none; }
+  .fold {
+    display: block;
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .camera-bar { bottom: calc(14px + env(safe-area-inset-bottom)); max-width: calc(100vw - 120px); gap: 6px; }
+  .camera-bar .buttons { padding: 4px; gap: 6px; }
+  .camera-bar button { font-size: 13px; padding: 4px 8px; white-space: nowrap; }
+  .camera-bar .caption { font-size: 15px; padding: 3px 10px; text-align: center; }
+
+  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right {
+    margin: 0 calc(8px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  }
+  .maplibregl-ctrl-scale { display: none; }
+  /* Open credits span the screen, above the camera buttons. */
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show { max-width: calc(100vw - 16px); }
+  .maplibregl-ctrl-bottom-right { z-index: 4; }
+}
+/* Pinch zooms on touch screens, so only the compass (tilt and north) is kept. */
+@media (hover: none) {
+  .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out { display: none !important; }
+}

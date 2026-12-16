@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Bytown Relief · OC Transpo Live</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,17 +16,20 @@
     <div class="paper" aria-hidden="true"></div>
 
     <header class="cartouche">
+      <button id="fold" class="fold" type="button" aria-expanded="true" aria-label="Hide details">▴</button>
       <div class="rule"></div>
       <p class="kicker">City of Ottawa</p>
       <h1>Transit System</h1>
       <p class="sub">Omnibus routes of the capital, observed live</p>
       <div class="rule"></div>
+      <div class="details">
       <dl class="stats">
         <div><dt>Vehicles</dt><dd id="count">—</dd></div>
         <div><dt>Routes</dt><dd id="routes">—</dd></div>
         <div><dt>Observed</dt><dd><span id="status" class="dot"></span><span id="updated">—</span></dd></div>
       </dl>
       <p class="rail-note" id="rail-note" hidden></p>
+      </div>
       <p class="unofficial">Unofficial map, not affiliated with or endorsed by the City of Ottawa or OC Transpo</p>
       <button id="plate" type="button">Night plate</button>
     </header>
