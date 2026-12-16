@@ -27,6 +27,10 @@ Every push to `main` redeploys. The schedule data is rebuilt on each deploy, so 
 
 To test the production setup locally, put `OC_TRANSPO_KEY=…` in `.dev.vars` (gitignored) and run `npm run preview:cf` (http://localhost:8787).
 
+## Link preview
+
+`index.html` has the page title, description and Open Graph / Twitter tags; the preview image is `public/og.jpg` (1200×630). To remake it after the map's look changes, run `npm run dev`, then `node scripts/og-image.mjs` (uses Google Chrome headless and macOS `sips`). It captures `/?still`, the map without buttons. If the site moves to another address, update the URLs in those tags.
+
 ## Layout
 
 - `scripts/build-gtfs.mjs`: static GTFS → route lines (one per route and direction), one file per route shape (`public/data/shapes/`) and a trip lookup

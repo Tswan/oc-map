@@ -229,3 +229,10 @@ body[data-plate='night'] .lettering.landmark { color: var(--gilt); }
 @media (hover: none) {
   .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out { display: none !important; }
 }
+
+/* ?still: frame for the link-preview image (no controls or buttons). */
+body.still .camera-bar,
+body.still .maplibregl-ctrl-bottom-left,
+body.still .maplibregl-ctrl-bottom-right,
+body.still #plate,
+body.still .fold { display: none !important; }

@@ -363,7 +363,11 @@ camera.onChange = (caption, kind) => {
 btnTour.addEventListener('click', () => camera.toggleTour());
 document.getElementById('overview')!.addEventListener('click', () => camera.overview());
 btnStop.addEventListener('click', () => camera.stop());
-map.once('load', () => camera.intro());
+// ?still: a clean, motionless frame for making the link-preview image (public/og.png); no intro
+// flight and no buttons. See scripts/og-image.sh.
+const STILL = new URLSearchParams(location.search).has('still');
+if (STILL) document.body.classList.add('still');
+else map.once('load', () => camera.intro());
 
 // ---- Vehicle cards ----
 // Mouse: hover shows the card, click follows. Touch (no hover): tap shows the card, with a Follow
