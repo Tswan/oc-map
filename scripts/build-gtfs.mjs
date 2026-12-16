@@ -1,7 +1,8 @@
 // Builds map-ready data from OC Transpo's static GTFS export.
 //   public/data/routes.geojson  one line per route + direction (most-used shape), for drawing
 //   public/data/shapes/<id>.json every shape as [[lon,lat],…], loaded on demand to snap buses to the street
-//   .cache/trips.json           trip_id -> [route, headsign, direction, shape_id], used by the proxy
+//   public/data/trips.bin       trip_id -> variant, a compact index the feed proxy reads (see writeTripIndex)
+//   public/data/trip-variants.json  the variants: [route, headsign, direction, shape_id]
 //   public/data/rail.json       O-Train timetables (the live feed has no trains), see buildRail below
 // Run nightly (OC Transpo recommends refreshing between 00:00 and 02:00 ET).
 import { execFileSync, spawn } from 'node:child_process';
@@ -24,8 +25,20 @@ if (!fresh || process.argv.includes('--force')) {
   writeFileSync(ZIP, Buffer.from(await res.arrayBuffer()));
 }
 
+// `unzip` where it exists (macOS, most Linux); Python's zipfile otherwise (e.g. some CI build images).
+const hasUnzip = (() => {
+  try {
+    execFileSync('unzip', ['-v'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const PY_UNZIP = 'import sys,zipfile,shutil; shutil.copyfileobj(zipfile.ZipFile(sys.argv[1]).open(sys.argv[2]), sys.stdout.buffer)';
+const unzipArgs = (name) => (hasUnzip ? ['unzip', ['-p', ZIP, name]] : ['python3', ['-c', PY_UNZIP, ZIP, name]]);
+
 const read = (name) =>
-  parse(execFileSync('unzip', ['-p', ZIP, name], { maxBuffer: 1 << 30 }), {
+  parse(execFileSync(...unzipArgs(name), { maxBuffer: 1 << 30 }), {
     columns: true,
     skip_empty_lines: true,
     bom: true,
@@ -57,8 +70,46 @@ for (const t of read('trips.txt')) {
   const m = shapeCount.get(key);
   m.set(t.shape_id, (m.get(t.shape_id) ?? 0) + 1);
 }
-writeFileSync('.cache/trips.json', JSON.stringify(trips));
-console.log(`trips: ${Object.keys(trips).length}`);
+writeTripIndex(trips);
+
+/**
+ * The feed proxy needs each live trip's headsign and shape. As JSON that's 5 MB, too much to parse
+ * inside a Cloudflare function's CPU budget, so it's stored as a binary index instead:
+ *   trips.bin: Uint32 n, Uint32 hash[n] (sorted FNV-1a of trip_id), Uint16 variant[n]
+ *   trip-variants.json: { variants: [[route, headsign, dir, shape], …], collisions: { trip_id: variant } }
+ * Keep fnv1a in step with server/triplookup.ts.
+ */
+function writeTripIndex(trips) {
+  const fnv1a = (str) => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 0x01000193);
+    return h >>> 0;
+  };
+  const variants = [], variantIdx = new Map();
+  const byHash = new Map(); // hash -> [[tripId, variant], …]
+  for (const [id, info] of Object.entries(trips)) {
+    const key = info.join('|');
+    if (!variantIdx.has(key)) variantIdx.set(key, variants.push(info) - 1);
+    const h = fnv1a(id);
+    if (!byHash.has(h)) byHash.set(h, []);
+    byHash.get(h).push([id, variantIdx.get(key)]);
+  }
+  const collisions = {};
+  const rows = [];
+  for (const [h, list] of byHash) {
+    rows.push([h, list[0][1]]);
+    if (list.length > 1) for (const [id, v] of list) collisions[id] = v; // rare; listed explicitly
+  }
+  rows.sort((a, b) => a[0] - b[0]);
+  const n = rows.length;
+  const buf = new ArrayBuffer(4 + n * 4 + n * 2);
+  new Uint32Array(buf, 0, 1)[0] = n;
+  const hashes = new Uint32Array(buf, 4, n), vars = new Uint16Array(buf, 4 + n * 4, n);
+  rows.forEach(([h, v], i) => ((hashes[i] = h), (vars[i] = v)));
+  writeFileSync('public/data/trips.bin', Buffer.from(buf));
+  writeFileSync('public/data/trip-variants.json', JSON.stringify({ variants, collisions }));
+  console.log(`trips: ${Object.keys(trips).length} → ${variants.length} variants, ${Object.keys(collisions).length} hash collisions, trips.bin ${(buf.byteLength / 1e3).toFixed(0)} kB`);
+}
 
 const wanted = new Map(); // shape_id -> {route, dir, trips}
 for (const [key, m] of shapeCount) {
@@ -143,7 +194,7 @@ async function buildRail() {
     const [h, m, s2] = hms.split(':').map(Number);
     return h * 3600 + m * 60 + s2;
   };
-  const proc = spawn('unzip', ['-p', ZIP, 'stop_times.txt']);
+  const proc = spawn(...unzipArgs('stop_times.txt'));
   let cols = null;
   for await (const line of createInterface({ input: proc.stdout })) {
     const f = line.split(',');

@@ -14,3 +14,7 @@ public/data
 # Local machine files
 .DS_Store
 .claude/settings.local.json
+
+# Cloudflare: local secrets for `wrangler pages dev`, and its scratch folder
+.dev.vars
+.wrangler

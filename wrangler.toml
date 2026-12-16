@@ -1,0 +1,6 @@
+# Cloudflare Pages settings. The dashboard's Git integration reads this file.
+# The API key is NOT here: set OC_TRANSPO_KEY as a secret in the dashboard
+# (Settings → Variables and Secrets), or in .dev.vars for local testing.
+name = "oc-map"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"

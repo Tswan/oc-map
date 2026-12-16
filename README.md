@@ -6,16 +6,31 @@ Live OC Transpo buses on an engraved, parliamentary-era survey plate of Ottawa. 
 
 ```bash
 npm install
-npm run gtfs   # downloads static GTFS and builds public/data/routes.geojson + .cache/trips.json
+npm run gtfs   # downloads static GTFS and builds public/data (routes, shapes, trip index, O-Train timetables)
 npm run dev    # http://localhost:5173
 ```
 
 Copy `.env.example` to `.env` and put your NexTrip subscription key after `OC_TRANSPO_KEY=`. `.env` is gitignored; never commit it. The dev server proxies `/api/vehicles` to the GTFS-RT feed, because the API has no CORS headers and the key must stay server-side. Re-run `npm run gtfs` daily; the schedule changes.
 
+## Deploy (Cloudflare Pages)
+
+The site is static apart from one function, `/api/vehicles`, which holds the API key and relays the live feed.
+
+In the Cloudflare dashboard: **Workers & Pages → Create → Pages → Connect to Git**, pick this repository, then:
+
+- Build command: `npm run build:site` (downloads the GTFS schedule and builds the site)
+- Build output directory: `dist`
+- Environment variables: add `OC_TRANSPO_KEY` as a **Secret** (Production, and Preview if you use preview builds)
+
+Every push to `main` redeploys. The schedule data is rebuilt on each deploy, so redeploy at least weekly (Deployments → Retry deployment, or a scheduled deploy hook) to keep routes and O-Train timetables current.
+
+To test the production setup locally, put `OC_TRANSPO_KEY=…` in `.dev.vars` (gitignored) and run `npm run preview:cf` (http://localhost:8788).
+
 ## Layout
 
 - `scripts/build-gtfs.mjs`: static GTFS → route lines (one per route and direction), one file per route shape (`public/data/shapes/`) and a trip lookup
-- `server/feed.ts`: fetches vehicle positions, caches them for 15 s, adds headsigns and shape IDs, and keeps each bus's previous fix. Written so it can be moved to a Cloudflare Worker.
+- `server/feed.ts`: fetches vehicle positions, caches them for 15 s, adds headsigns and shape IDs (from the compact index in `server/triplookup.ts`), and keeps each bus's previous fix. Shared by the Vite dev server and the Cloudflare function.
+- `functions/api/vehicles.ts`: the Cloudflare Pages function serving `/api/vehicles` in production.
 - `src/plate.ts`: the day and night "plate" map styles (OpenFreeMap vector tiles plus hillshade)
 - `src/motion.ts`: snaps each fix to its route shape and interpolates between fixes. The map plays about 1.5–2 min behind real time, because OC Transpo's fixes are already that old when they arrive. Trails are the stretch of route each bus just covered.
 - `src/camera.ts`: opening shot, "Tour the capital" (seven landmark shots, each with a slow orbit), and follow-a-bus (click any bus). Any drag or scroll, or Esc, hands the camera back.
