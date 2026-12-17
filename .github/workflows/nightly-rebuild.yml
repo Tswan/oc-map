@@ -1,0 +1,33 @@
+# Rebuilds the site every night so the O-Train timetable and route data
+# come from OC Transpo's latest GTFS schedule. It calls a Cloudflare Workers
+# Builds deploy hook, which runs the normal build (`npm run build:site`) and
+# deploys. No code or API key passes through GitHub.
+#
+# Setup: Cloudflare dashboard → Workers & Pages → oc-map → Settings → Builds →
+# Deploy Hooks → create one for `main`, then save its URL in GitHub as the
+# repository secret CF_DEPLOY_HOOK_URL.
+name: Nightly rebuild
+
+on:
+  schedule:
+    - cron: "15 9 * * *" # 09:15 UTC = 4:15 a.m. in Ottawa (EST), 5:15 a.m. in summer
+  workflow_dispatch: # allows a manual run from the Actions tab
+
+permissions: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger Cloudflare build
+        env:
+          HOOK: ${{ secrets.CF_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Repository secret CF_DEPLOY_HOOK_URL is not set."
+            exit 1
+          fi
+          response=$(curl --silent --show-error --fail-with-body --retry 3 --retry-delay 30 -X POST "$HOOK")
+          echo "$response" | jq '{success, build: .result.build_uuid, branch: .result.branch, already_running: .result.already_exists}'
+          echo "$response" | jq -e '.success == true' > /dev/null

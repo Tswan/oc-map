@@ -23,7 +23,15 @@ In the Cloudflare dashboard: **Workers & Pages → Create → Import a repositor
 - Deploy command: `npx wrangler deploy`
 - After the first deploy, add `OC_TRANSPO_KEY` under **Settings → Variables and Secrets** as a **Secret**
 
-Every push to `main` redeploys. The schedule data is rebuilt on each deploy, so redeploy at least weekly to keep routes and O-Train timetables current.
+Every push to `main` redeploys. The schedule data is downloaded fresh on each deploy.
+
+### Nightly schedule refresh
+
+The O-Train timetable and route data come from OC Transpo's static GTFS, which only covers a few weeks at a time. `.github/workflows/nightly-rebuild.yml` triggers a Cloudflare rebuild every night at 4:15 a.m. Ottawa time so the data never runs out. To set it up once:
+
+1. Cloudflare dashboard → **Workers & Pages → oc-map → Settings → Builds → Deploy Hooks**: create a hook named `nightly` for branch `main` and copy its URL.
+2. GitHub → repository **Settings → Secrets and variables → Actions → New repository secret**: name `CF_DEPLOY_HOOK_URL`, value the hook URL. Anyone with the URL can trigger builds, so keep it secret.
+3. Test it from GitHub's **Actions** tab: **Nightly rebuild → Run workflow**, then check the Worker's build history in Cloudflare.
 
 To test the production setup locally, put `OC_TRANSPO_KEY=…` in `.dev.vars` (gitignored) and run `npm run preview:cf` (http://localhost:8787).
 
