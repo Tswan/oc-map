@@ -11,3 +11,14 @@ directory = "./dist"
 binding = "ASSETS"
 # Only API calls run the Worker; everything else is served as a static file.
 run_worker_first = ["/api/*"]
+
+# Each bus's last two positions, shared by every data centre so buses move as soon as the page
+# loads. Create the namespace in the dashboard (Storage & Databases → Workers KV) and put its ID here.
+[[kv_namespaces]]
+binding = "HISTORY"
+id = "dbe7333e0e9949bc9679f4059c1c9953"
+
+# Refresh that history every 2 minutes even when nobody is visiting (about 720 feed requests and
+# 720 KV writes a day, within the free plan's 1,000 writes).
+[triggers]
+crons = ["*/2 * * * *"]

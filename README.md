@@ -22,6 +22,7 @@ In the Cloudflare dashboard: **Workers & Pages → Create → Import a repositor
 - Build command: `npm run build:site` (downloads the GTFS schedule and builds the site)
 - Deploy command: `npx wrangler deploy`
 - After the first deploy, add `OC_TRANSPO_KEY` under **Settings → Variables and Secrets** as a **Secret**
+- Create a KV namespace under **Storage & Databases → Workers KV** (e.g. `oc-map-history`) and put its ID in `wrangler.toml` under `[[kv_namespaces]]`. It holds each bus's last two positions, which a cron trigger (every 2 minutes, also in `wrangler.toml`) keeps fresh, so buses move as soon as the page loads even when nobody has visited for a while
 
 Every push to `main` redeploys. The schedule data is downloaded fresh on each deploy.
 
@@ -49,7 +50,7 @@ Privacy, in line with the City's API terms (no personal identification): no IP a
 
 - `scripts/build-gtfs.mjs`: static GTFS → route lines (one per route and direction), one file per route shape (`public/data/shapes/`) and a trip lookup
 - `server/feed.ts`: fetches vehicle positions, caches them for 15 s, adds headsigns and shape IDs (from the compact index in `server/triplookup.ts`), and keeps each bus's previous fix. Shared by the Vite dev server and the Cloudflare Worker.
-- `worker/index.ts`: the Cloudflare Worker serving `/api/vehicles` in production (static files are served by Cloudflare directly).
+- `worker/index.ts`: the Cloudflare Worker serving `/api/vehicles` in production (static files are served by Cloudflare directly), plus the 2-minute cron that keeps the bus history in Workers KV.
 - `src/plate.ts`: the day and night "plate" map styles (OpenFreeMap vector tiles plus hillshade)
 - `src/motion.ts`: snaps each fix to its route shape and interpolates between fixes. The map plays about 1.5–2 min behind real time, because OC Transpo's fixes are already that old when they arrive. Trails are the stretch of route each bus just covered.
 - `src/camera.ts`: opening shot, "Tour the capital" (seven landmark shots, each with a slow orbit), and follow-a-bus (click any bus). Any drag or scroll, or Esc, hands the camera back.
