@@ -33,6 +33,23 @@
     />
   </head>
   <body>
+    <!-- Same day/night choice as main.ts, made now so the loading screen is the right colour. -->
+    <script>document.body.dataset.plate = ((h) => (h >= 17 || h < 7 ? 'night' : 'day'))(new Date().getHours());</script>
+    <div id="veil" class="veil" role="status" aria-busy="true" aria-label="Loading the map">
+      <div class="veil-plate">
+        <p class="kicker">City of Ottawa</p>
+        <p class="veil-title">Transit System</p>
+        <div class="veil-road" aria-hidden="true">
+          <svg class="veil-bus" viewBox="0 0 48 22" width="48" height="22">
+            <rect class="b-body" x="1" y="1" width="46" height="16" rx="3" />
+            <rect class="b-glass" x="4" y="4" width="33" height="6" rx="1" />
+            <rect class="b-glass" x="40" y="4" width="5" height="9" rx="1" />
+            <circle class="b-wheel" cx="11" cy="17" r="3.6" /><circle class="b-wheel" cx="37" cy="17" r="3.6" />
+          </svg>
+        </div>
+        <p class="veil-note">Surveying the capital…</p>
+      </div>
+    </div>
     <div id="map"></div>
     <div class="paper" aria-hidden="true"></div>
 

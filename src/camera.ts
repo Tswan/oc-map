@@ -26,6 +26,8 @@ export function framed<T extends { zoom: number }>(shot: T): T {
   return { ...shot, zoom: shot.zoom + Math.max(-0.8, Math.min(0, Math.log2(w / 1000) * 0.8)) };
 }
 
+/** Where the map starts, hidden behind the loading screen: high above the city, looking straight down. */
+export const INTRO_START = { center: [-75.72, 45.43] as [number, number], zoom: 10.2, pitch: 0, bearing: 0 };
 export const HOME: Shot = { label: 'The capital', center: [-75.695, 45.402], zoom: 12.6, pitch: 62, bearing: -20 };
 
 const TOUR: Shot[] = [
@@ -75,16 +77,9 @@ export class Camera {
     return this.mode.kind;
   }
 
-  /** Opening shot: straight down from high above, then a slow sweep into the 3D view. */
+  /** Opening shot: from straight overhead (INTRO_START, where the map starts), a slow sweep into the 3D view. */
   intro() {
-    this.map.jumpTo(framed({ center: [-75.72, 45.43] as LngLatLike, zoom: 10.2, pitch: 0, bearing: 0 }));
-    // Wait for the first tiles (not 'idle': live buses repaint every frame, so it never fires).
-    const start = performance.now();
-    const go = () => {
-      if (!this.map.areTilesLoaded() && performance.now() - start < 6000) return void setTimeout(go, 250);
-      if (this.mode.kind === 'free' && !this.userMoved) this.map.flyTo({ ...framed(HOME), duration: 7000, curve: 1.2, essential: true });
-    };
-    go();
+    if (this.mode.kind === 'free' && !this.userMoved) this.map.flyTo({ ...framed(HOME), duration: 7000, curve: 1.2, essential: true });
   }
 
   overview() {

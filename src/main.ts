@@ -3,6 +3,7 @@ import type { GeoJSONSource, Map as MLMap, MapLayerMouseEvent } from 'maplibre-g
 import type * as GeoJSON from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
+import { Veil } from './veil';
 import { buildStyle, PLATES, type PlateName } from './plate';
 import { Bus } from './motion';
 import { bus3d, busIcon } from './busart';
@@ -11,7 +12,7 @@ import { metresPerPixel, Timetable, train3d, trainLine, type Train } from './rai
 import { providePatterns, setupContours } from './engrave';
 import { addLettering } from './lettering';
 import { hideReplacedBuildings, ParliamentLayer } from './parliament';
-import { Camera, framed, HOME, type Tracked } from './camera';
+import { Camera, framed, HOME, INTRO_START, type Tracked } from './camera';
 // Load MapLibre's worker through Vite's worker pipeline; served raw, Vite injects its HMR client,
 // which crashes inside a worker.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -44,15 +45,23 @@ const POLL_MS = 15_000;
 
 let plateName: PlateName = new Date().getHours() >= 17 || new Date().getHours() < 7 ? 'night' : 'day';
 
+// ?still: a clean, motionless frame for making the link-preview image (public/og.jpg); no intro
+// flight and no buttons. See scripts/og-image.mjs.
+const STILL = new URLSearchParams(location.search).has('still');
+// People who ask for less motion get the finished view, with no flight.
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The map starts where the intro flight begins, hidden by the loading screen, so nothing jumps.
+const start = STILL || REDUCED_MOTION ? framed(HOME) : framed(INTRO_START);
+
 const map = new maplibregl.Map({
   container: 'map',
   style: style(plateName),
-  center: HOME.center,
-  zoom: framed(HOME).zoom,
+  center: start.center,
+  zoom: start.zoom,
   // Phones have very dense screens; rendering at up to 2× (1.5× on touch devices) keeps 3D smooth.
   pixelRatio: Math.min(window.devicePixelRatio, matchMedia('(hover: none)').matches ? 1.5 : 2),
-  pitch: HOME.pitch,
-  bearing: HOME.bearing,
+  pitch: start.pitch,
+  bearing: start.bearing,
   maxPitch: 80,
   attributionControl: {
     compact: true,
@@ -346,8 +355,24 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-poll();
+const firstPoll = poll();
 setInterval(poll, POLL_MS);
+
+// ---- Loading screen ----
+// Stays up until the first map tiles and the first bus positions are in (8 s at most), then fades
+// while the camera starts its flight, so the first thing seen is the city already drawn.
+const veil = new Veil(document.getElementById('veil')!);
+const tilesReady = new Promise<void>((resolve) => {
+  const check = () => (map.loaded() && map.areTilesLoaded() ? resolve() : setTimeout(check, 100));
+  map.once('load', check);
+});
+// On a fast connection it would only flicker, so it stays at least about a second after page start.
+const shownLongEnough = new Promise((r) => setTimeout(r, Math.max(0, 1100 - performance.now())));
+const loaded = Promise.race([Promise.all([tilesReady, firstPoll]), new Promise((r) => setTimeout(r, 8000))]);
+Promise.all([loaded, shownLongEnough]).then(() => {
+  veil.lift();
+  if (!STILL && !REDUCED_MOTION) camera.intro();
+});
 setInterval(tickClock, 1000);
 requestAnimationFrame(frame);
 
@@ -366,11 +391,7 @@ btnTour.addEventListener('click', () => camera.toggleTour());
 document.getElementById('overview')!.addEventListener('click', () => camera.overview());
 btnStop.addEventListener('click', () => camera.stop());
 map.once('load', () => analytics.mapLoaded(map, `maplibre-gl ${maplibregl.getVersion()}`));
-// ?still: a clean, motionless frame for making the link-preview image (public/og.jpg); no intro
-// flight and no buttons. See scripts/og-image.mjs.
-const STILL = new URLSearchParams(location.search).has('still');
 if (STILL) document.body.classList.add('still');
-else map.once('load', () => camera.intro());
 
 // ---- Vehicle cards ----
 // Mouse: hover shows the card, click follows. Touch (no hover): tap shows the card, with a Follow

@@ -236,3 +236,75 @@ body.still .maplibregl-ctrl-bottom-left,
 body.still .maplibregl-ctrl-bottom-right,
 body.still #plate,
 body.still .fold { display: none !important; }
+
+/* ---- Loading screen (index.html #veil, src/veil.ts) ---- */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  transition: opacity 0.9s ease, visibility 0s linear 0.9s;
+}
+.veil.lifted { opacity: 0; visibility: hidden; pointer-events: none; }
+body.still .veil { display: none; }
+.veil-plate {
+  width: min(300px, 80vw);
+  padding: 22px 24px 18px;
+  text-align: center;
+  border: 1px solid var(--gilt);
+  outline: 1px solid var(--gilt);
+  outline-offset: 3px;
+  transition: transform 0.9s ease;
+}
+.veil.lifted .veil-plate { transform: scale(0.96); }
+.veil .kicker {
+  margin: 0;
+  font: 500 11px/1 'IBM Plex Mono', monospace;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.veil-title {
+  margin: 6px 0 16px;
+  font: 600 32px/1 'Cormorant Garamond', Georgia, serif;
+  color: var(--ink);
+}
+/* A street drawn as an engraved double rule, with a bus driving along it (and pausing at a stop). */
+.veil-road {
+  position: relative;
+  height: 30px;
+  margin: 0 -6px;
+  overflow: hidden;
+  border-bottom: 3px double var(--ink-soft);
+}
+.veil-bus {
+  position: absolute;
+  bottom: 1px;
+  left: 0;
+  overflow: visible;
+  animation: veil-drive 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.veil-bus .b-body { fill: #c0242e; }
+.veil-bus .b-glass { fill: #f3e6c4; }
+.veil-bus .b-wheel { fill: var(--ink); stroke: var(--paper); stroke-width: 1.2; }
+body[data-plate='night'] .veil-bus .b-body { fill: #d2353d; }
+body[data-plate='night'] .veil-bus .b-glass { fill: #ffd27a; }
+@keyframes veil-drive {
+  0% { transform: translateX(-52px); }
+  42%, 58% { transform: translateX(calc(min(300px, 80vw) / 2 - 30px)); }
+  100% { transform: translateX(min(300px, 80vw)); }
+}
+.veil-note {
+  margin: 12px 0 0;
+  min-height: 1.3em;
+  font: italic 500 15px/1.3 'Cormorant Garamond', Georgia, serif;
+  color: var(--ink-soft);
+  transition: opacity 0.25s ease;
+}
+.veil-note.swap { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .veil-bus { animation: none; left: calc(50% - 24px); }
+  .veil, .veil-plate { transition-duration: 0.3s; }
+}
